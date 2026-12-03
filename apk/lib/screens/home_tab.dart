@@ -40,7 +40,6 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _checkNotifPermission();
     _loadCustomName();
-    _ble.fetchSystemAndBondedDevices(autoAttach: true);
   }
 
   void _loadCustomName() async {

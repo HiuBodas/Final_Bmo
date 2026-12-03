@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.annotation.NonNull
 import io.flutter.embedding.android.FlutterActivity
@@ -19,12 +21,13 @@ class MainActivity: FlutterActivity() {
         private const val EVENT_CHANNEL = "com.bmo.companion/notifications"
 
         private var eventSink: EventChannel.EventSink? = null
+        private val mainHandler = Handler(Looper.getMainLooper())
 
         fun sendNotificationListenerStatus(isConnected: Boolean) {
             val data = HashMap<String, Any>()
             data["type"] = "listener_status"
             data["connected"] = isConnected
-            eventSink?.success(data)
+            mainHandler.post { eventSink?.success(data) }
         }
 
         fun sendNotificationEvent(
@@ -41,7 +44,7 @@ class MainActivity: FlutterActivity() {
             data["title"] = title
             data["text"] = text
             data["timestamp"] = timestamp
-            eventSink?.success(data)
+            mainHandler.post { eventSink?.success(data) }
         }
     }
 
@@ -62,8 +65,8 @@ class MainActivity: FlutterActivity() {
                     result.success(true)
                 }
                 "startForegroundService" -> {
-                    BmoForegroundService.startService(this)
-                    result.success(true)
+                    val started = BmoForegroundService.startService(this)
+                    result.success(started)
                 }
                 "stopForegroundService" -> {
                     BmoForegroundService.stopService(this)

@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'services/ble_service.dart';
-import 'services/notification_service.dart';
 import 'theme/bmo_theme.dart';
 import 'screens/main_scaffold.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   // Set transparent system navigation & status bar
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -17,11 +15,6 @@ void main() async {
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
-
-  await BleService().init();
-  final notifService = RealtimeNotificationService();
-  await notifService.init();
-  await notifService.startKeepAliveService();
 
   runApp(const BmoCompanionApp());
 }

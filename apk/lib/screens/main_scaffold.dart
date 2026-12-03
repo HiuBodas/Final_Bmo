@@ -1,6 +1,8 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../services/ble_service.dart';
+import '../services/notification_service.dart';
 import '../theme/bmo_theme.dart';
 import 'home_tab.dart';
 import 'simulator_tab.dart';
@@ -17,6 +19,21 @@ class MainScaffold extends StatefulWidget {
 
 class _MainScaffoldState extends State<MainScaffold> {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initAppServices());
+  }
+
+  Future<void> _initAppServices() async {
+    final notifService = RealtimeNotificationService();
+    await notifService.init();
+
+    if (await BleService().requestPermissionsAndInit()) {
+      await notifService.startKeepAliveService();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +92,7 @@ class _MainScaffoldState extends State<MainScaffold> {
           Positioned(
             left: 14,
             right: 14,
-            bottom: 24,
+            bottom: MediaQuery.viewPaddingOf(context).bottom + 16,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
               child: BackdropFilter(

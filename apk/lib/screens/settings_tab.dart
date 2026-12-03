@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/ble_service.dart';
 import '../theme/bmo_theme.dart';
@@ -28,10 +27,8 @@ class _SettingsTabState extends State<SettingsTab> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _checkPermissions();
     _loadNotifState();
     _loadSavedName();
-    _ble.fetchSystemAndBondedDevices(autoAttach: true);
   }
 
   void _loadSavedName() async {
@@ -53,9 +50,15 @@ class _SettingsTabState extends State<SettingsTab> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _loadNotifState();
-      // Saat pengguna kembali dari Pengaturan Bluetooth HP, segera cek koneksi manual
-      _ble.fetchSystemAndBondedDevices(autoAttach: true);
+      _syncAfterResume();
+    }
+  }
+
+  Future<void> _syncAfterResume() async {
+    _loadNotifState();
+    if (await _ble.hasBluetoothPermission()) {
+      await _ble.init();
+      await _notif.startKeepAliveService();
     }
   }
 
@@ -150,23 +153,17 @@ class _SettingsTabState extends State<SettingsTab> with WidgetsBindingObserver {
     );
   }
 
-  void _checkPermissions() async {
-    await [
-      Permission.bluetoothScan,
-      Permission.bluetoothConnect,
-      Permission.locationWhenInUse,
-      Permission.notification,
-    ].request();
-    _loadNotifState();
-  }
-
-  void _toggleScan() {
+  Future<void> _toggleScan() async {
     HapticFeedback.lightImpact();
     if (_ble.isScanning) {
       _ble.stopScan();
-    } else {
-      _ble.startScan();
+      return;
     }
+    if (!await _ble.hasBluetoothPermission()) {
+      if (!await _ble.requestPermissionsAndInit()) return;
+      await _notif.startKeepAliveService();
+    }
+    _ble.startScan();
   }
 
   @override

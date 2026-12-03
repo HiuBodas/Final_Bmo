@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/bmo_log.dart';
 
@@ -19,6 +20,7 @@ class BleService extends ChangeNotifier {
   BluetoothCharacteristic? _rxCharacteristic;
   BluetoothCharacteristic? _txCharacteristic;
 
+  bool _isInitialized = false;
   bool _isScanning = false;
   List<ScanResult> _scanResults = [];
   final List<BmoLogEntry> _logs = [];
@@ -42,15 +44,44 @@ class BleService extends ChangeNotifier {
   String? get wifiIp => _wifiIp;
   String? get wifiSsid => _wifiSsid;
 
+  Future<bool> hasBluetoothPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    final connectGranted = await Permission.bluetoothConnect.isGranted;
+    final scanGranted = await Permission.bluetoothScan.isGranted;
+    return connectGranted || scanGranted;
+  }
+
+  Future<bool> requestPermissionsAndInit() async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      await [
+        Permission.bluetoothScan,
+        Permission.bluetoothConnect,
+        Permission.notification,
+      ].request();
+    } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      await Permission.bluetooth.request();
+    }
+    final granted = await hasBluetoothPermission();
+    if (granted) {
+      await init();
+    }
+    return granted;
+  }
+
   Future<void> init() async {
-    FlutterBluePlus.isScanning.listen((scanning) {
-      _isScanning = scanning;
-      notifyListeners();
-    });
+    if (!await hasBluetoothPermission()) return;
+
+    if (!_isInitialized) {
+      _isInitialized = true;
+      FlutterBluePlus.isScanning.listen((scanning) {
+        _isScanning = scanning;
+        notifyListeners();
+      });
+    }
 
     final prefs = await SharedPreferences.getInstance();
     final savedId = prefs.getString('saved_bmo_device_id');
-    if (savedId != null && savedId.isNotEmpty) {
+    if (!isConnected && savedId != null && savedId.isNotEmpty) {
       // Coba re-connect otomatis jika bluetooth aktif
       _tryAutoConnect(savedId);
     }
@@ -70,6 +101,7 @@ class BleService extends ChangeNotifier {
 
   /// Memindai perangkat BMO yang sudah terhubung di level OS/Android atau di-pair manual di Bluetooth HP
   Future<void> fetchSystemAndBondedDevices({bool autoAttach = true}) async {
+    if (!await hasBluetoothPermission()) return;
     try {
       final state = await FlutterBluePlus.adapterState.first;
       if (state != BluetoothAdapterState.on) {
@@ -158,6 +190,10 @@ class BleService extends ChangeNotifier {
 
   Future<void> startScan({Duration timeout = const Duration(seconds: 12)}) async {
     if (_isScanning) return;
+    if (!await hasBluetoothPermission()) {
+      _addLog('Izin Diperlukan', 'Izinkan Bluetooth terdekat terlebih dahulu', false);
+      return;
+    }
     _scanResults = [];
     notifyListeners();
 
